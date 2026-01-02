@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Para Ti</title>
+    <style>
+        body { margin: 0; background: black; overflow: hidden; }
+        canvas { display: block; }
+    </style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+
+let width, height;
+let fuegos = [];
+let estelasCorazon = [];
+const numHilos = 25;
+let angulosCorazon = [];
+let brilloTexto = 0;
+
+function init() {
+    width = canvas.width = window.innerWidth;
+    height = canvas.height = window.innerHeight;
+    for (let i = 0; i < numHilos; i++) {
+        angulosCorazon[i] = (Math.PI * 2 / numHilos) * i;
+        estelasCorazon[i] = [];
+    }
+}
+
+class ChispaCorazon {
+    constructor(x, y, color) {
+        this.x = x; this.y = y;
+        this.color = color;
+        let ang = Math.random() * Math.PI * 2;
+        let vel = Math.random() * 5.5;
+        this.vx = Math.cos(ang) * vel;
+        this.vy = Math.sin(ang) * vel;
+        this.vida = 100 + Math.random() * 60;
+        this.tam = 6 + Math.random() * 6;
+    }
+    actualizar() {
+        this.x += this.vx; this.y += this.vy;
+        this.vy += 0.08; this.vx *= 0.98;
+        this.vida -= 2;
+    }
+    dibujar() {
+        if (this.vida <= 0) return;
+        ctx.globalAlpha = Math.min(1, this.vida / 100);
+        dibujarCorazonForma(this.x, this.y, this.tam, this.tam, this.color, false);
+        ctx.globalAlpha = 1;
+    }
+}
+
+class Fuego {
+    constructor() {
+        this.x = Math.random() * width;
+        this.y = height;
+        this.xDest = this.x + (Math.random() * 160 - 80);
+        this.yDest = Math.random() * (height * 0.6);
+        this.colorBase = `hsl(${Math.random() * 360}, 80%, 60%)`;
+        this.explotado = false;
+        this.chispas = [];
+        this.rastro = [];
+    }
+    actualizar() {
+        if (!this.explotado) {
+            this.rastro.push({x: this.x, y: this.y});
+            if (this.rastro.length > 10) this.rastro.shift();
+            let dx = this.xDest - this.x;
+            let dy = this.yDest - this.y;
+            let dist = Math.sqrt(dx*dx + dy*dy);
+            if (dist < 15) {
+                this.explotado = true;
+                for (let i = 0; i < 70; i++) this.chispas.push(new ChispaCorazon(this.x, this.y, this.colorBase));
+            } else { this.x += dx / 10; this.y += dy / 10; }
+        } else {
+            this.chispas.forEach(c => c.actualizar());
+        }
+    }
+    dibujar() {
+        if (!this.explotado) {
+            ctx.fillStyle = "rgba(255, 255, 200, 0.7)";
+            this.rastro.forEach(p => {
+                ctx.beginPath(); ctx.arc(p.x, p.y, 1, 0, Math.PI*2); ctx.fill();
+            });
+        } else {
+            this.chispas.forEach(c => c.dibujar());
+        }
+    }
+}
+
+function dibujarCorazonForma(x, y, w, h, col, conBorde) {
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.moveTo(x + w / 2, y + h / 5);
+    ctx.bezierCurveTo(x + w / 2, y, x, y, x, y + h / 2.5);
+    ctx.bezierCurveTo(x, y + h * 0.8, x + w / 2, y + h, x + w / 2, y + h);
+    ctx.bezierCurveTo(x + w / 2, y + h, x + w, y + h * 0.8, x + w, y + h / 2.5);
+    ctx.bezierCurveTo(x + w, y, x + w / 2, y, x + w / 2, y + h / 5);
+    ctx.fill();
+    if (conBorde) {
+        ctx.strokeStyle = "white"; ctx.lineWidth = 2; ctx.stroke();
+    }
+}
+
+function loop() {
+    ctx.fillStyle = 'black';
+    ctx.fillRect(0, 0, width, height);
+
+    if (Math.random() < 0.05) fuegos.push(new Fuego());
+
+    fuegos.forEach((f, i) => {
+        f.actualizar(); f.dibujar();
+        if (f.explotado && f.chispas[0].vida <= 0) fuegos.splice(i, 1);
+    });
+
+    for (let i = 0; i < numHilos; i++) {
+        angulosCorazon[i] += 0.022;
+        let t = angulosCorazon[i];
+        let xBase = 16 * Math.pow(Math.sin(t), 3);
+        let yBase = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t));
+        let r = 0.4;
+        let px = (xBase + Math.cos(t * 15 + i) * r) * 15 + width / 2;
+        let py = (yBase + Math.sin(t * 15 + i) * r) * 15 + height / 2 - 50;
+
+        estelasCorazon[i].push({x: px, y: py});
+        if (estelasCorazon[i].length > 10) estelasCorazon[i].shift();
+
+        let rastro = estelasCorazon[i];
+        for (let j = 1; j < rastro.length; j++) {
+            let progreso = j / rastro.length;
+            ctx.strokeStyle = `rgba(255, 20, 147, ${progreso})`;
+            ctx.lineWidth = progreso * 4;
+            ctx.beginPath(); ctx.moveTo(rastro[j-1].x, rastro[j-1].y); ctx.lineTo(rastro[j].x, rastro[j].y); ctx.stroke();
+        }
+        let punta = rastro[rastro.length - 1];
+        dibujarCorazonForma(punta.x - 4, punta.y - 4, 9, 9, "#ff32a0", false);
+    }
+
+    brilloTexto += 0.05;
+    let pulso = Math.sin(brilloTexto) * 0.5 + 0.5;
+    ctx.font = "bold 60px Arial";
+    ctx.textAlign = "center";
+    let txt = "Te Am";
+    let tw = ctx.measureText(txt).width;
+    ctx.fillStyle = `rgba(255, 0, 255, ${0.3 + pulso * 0.4})`;
+    ctx.fillText(txt, width/2 - 40, height - 100);
+    ctx.fillStyle = "white";
+    ctx.fillText(txt, width/2 - 43, height - 103);
+    dibujarCorazonForma(width/2 + tw/2 - 20, height - 155, 60, 60, "#b400ff", true);
+
+    requestAnimationFrame(loop);
+}
+
+window.addEventListener('resize', init);
+init();
+loop();
+</script>
+</body>
+</html>
